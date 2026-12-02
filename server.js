@@ -7,7 +7,6 @@
 require('dotenv').config();
 
 const express = require('express');
-const cors    = require('cors');
 const path    = require('path');
 const { MongoClient, ObjectId } = require('mongodb');
 
@@ -19,7 +18,19 @@ const PORT = process.env.PORT || 3000;
 /* =============================================================
    Global middleware
    ============================================================= */
-app.use(cors());
+app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS,POST,PUT,DELETE');
+    res.setHeader('Access-Control-Allow-Headers',
+        'Origin, Accept, X-Requested-With, Content-Type');
+ 
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(200);
+    }
+ 
+    next();
+});
+
 app.use(express.json());
 app.use(logger);
 
