@@ -68,20 +68,30 @@ async function connectDB() {
 }
 
 /* =============================================================
-   Helper — convert Mongo document to front-end friendly shape
-   Maps _id → id (string). Field name topic matches the brief
-   and is consistent across DB, API, and front-end.
+   Helpers — format documents & join teacher data
    ============================================================= */
-function formatLesson(doc) {
+function formatLesson(doc, teacherMap = {}) {
+  const id = doc._id.toString();
   return {
-    id:       doc._id.toString(),
+    id:       id,
     topic:    doc.topic,
     location: doc.location,
     price:    doc.price,
     space:    doc.space,
     icon:     doc.icon,
-    image:    doc.image
+    image:    doc.image,
+    teacherName: teacherMap[id] || 'Unassigned' // Attach teacher name
   };
+}
+
+function buildTeacherMap(teachers) {
+  const map = {};
+  teachers.forEach(t => {
+    t.lessonIds.forEach(lid => {
+      map[lid.toString()] = `${t.firstName} ${t.lastName}`;
+    });
+  });
+  return map;
 }
 
 /* =============================================================
@@ -103,7 +113,9 @@ app.get('/', (req, res) => {
 app.get('/lessons', async (req, res) => {
   try {
     const lessons = await db.collection('lessons').find({}).toArray();
-    res.json(lessons.map(formatLesson));
+    const teachers = await db.collection('teachers').find({}).toArray();
+    const teacherMap = buildTeacherMap(teachers);
+    res.json(lessons.map(l => formatLesson(l, teacherMap)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch lessons' });
@@ -135,7 +147,10 @@ app.get('/lessons/search', async (req, res) => {
       }}
     ]).toArray();
 
-    res.json(results.map(formatLesson));
+    const teachers = await db.collection('teachers').find({}).toArray();
+    const teacherMap = buildTeacherMap(teachers);
+    
+    res.json(results.map(l => formatLesson(l, teacherMap)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Search failed' });
@@ -169,7 +184,12 @@ app.put('/lessons/:id', async (req, res) => {
     }
 
     const updated = await db.collection('lessons').findOne({ _id: new ObjectId(id) });
-    res.json(formatLesson(updated));
+    
+    // Attach teacher name
+    const teachers = await db.collection('teachers').find({}).toArray();
+    const teacherMap = buildTeacherMap(teachers);
+    
+    res.json(formatLesson(updated, teacherMap));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Update failed' });
@@ -244,7 +264,8 @@ app.get('/teachers/:id/lessons', async (req, res) => {
       _id: { $in: teacher.lessonIds }
     }).toArray();
 
-    res.json(lessons.map(formatLesson));
+    const teacherMap = buildTeacherMap([teacher]);
+    res.json(lessons.map(l => formatLesson(l, teacherMap)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to fetch teacher lessons' });
