@@ -1,7 +1,7 @@
-/* =============================================================
-   seed.js — One-time script to populate the afterSchool database
-   Run with: node seed.js
-   ============================================================= */
+/*
+ * Script to populate the database with initial lessons and teachers.
+ * Run this using: node seed.js
+ */
 
 require('dotenv').config();
 const { MongoClient } = require('mongodb');
@@ -11,17 +11,17 @@ const client = new MongoClient(process.env.MONGODB_URI);
 async function seed() {
   try {
     await client.connect();
-    console.log('✅ Connected to MongoDB Atlas');
+    console.log('Connected to MongoDB Atlas');
 
     const db = client.db('afterSchool');
 
-    /* ---------------- Clear existing data ---------------- */
+    // Clear existing data
     await db.collection('lessons').deleteMany({});
     await db.collection('teachers').deleteMany({});
     await db.collection('orders').deleteMany({});
-    console.log('🧹 Cleared lessons, teachers, orders');
+    console.log('Cleared lessons, teachers, orders');
 
-    /* ---------------- Insert lessons ---------------- */
+    // Insert lessons
     const lessons = [
       { topic: 'Mathematics',        location: 'Hendon',        price: 100, space: 5, icon: 'fas fa-calculator',  image: 'school.jpg' },
       { topic: 'Computer Science',   location: 'Colindale',     price: 120, space: 5, icon: 'fas fa-laptop-code', image: 'school.jpg' },
@@ -39,9 +39,9 @@ async function seed() {
 
     const lessonResult = await db.collection('lessons').insertMany(lessons);
     const lessonIds = Object.values(lessonResult.insertedIds);
-    console.log(`📚 Inserted ${lessonIds.length} lessons`);
+    console.log(`Inserted ${lessonIds.length} lessons`);
 
-    /* ---------------- Insert teachers ---------------- */
+    // Insert teachers
     const teachers = [
       {
         firstName: 'Mark',
@@ -66,15 +66,15 @@ async function seed() {
     ];
 
     await db.collection('teachers').insertMany(teachers);
-    console.log(`👩‍🏫 Inserted ${teachers.length} teachers`);
+    console.log(`Inserted ${teachers.length} teachers`);
 
-    console.log('\n🎉 Database seeded successfully');
-    console.log('   → afterSchool.lessons:  12 docs');
-    console.log('   → afterSchool.teachers: 4 docs');
-    console.log('   → afterSchool.orders:   0 docs');
+    console.log('\nDatabase seeded successfully');
+    console.log('   -> afterSchool.lessons:  12 docs');
+    console.log('   -> afterSchool.teachers: 4 docs');
+    console.log('   -> afterSchool.orders:   0 docs');
 
   } catch (err) {
-    console.error('❌ Seed failed:', err);
+    console.error('Seed failed:', err);
     process.exit(1);
   } finally {
     await client.close();

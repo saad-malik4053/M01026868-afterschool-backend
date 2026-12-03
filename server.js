@@ -1,8 +1,4 @@
-/* =============================================================
-   CST3144 — Full Stack Development
-   Express back-end for the Afterschool Club coursework
-   Student: M01026868
-   ============================================================= */
+/* Express backend for the Afterschool Club application. */
 
 require('dotenv').config();
 
@@ -15,35 +11,28 @@ const logger = require('./middleware/logger');
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
-/* =============================================================
-   Global middleware
-   ============================================================= */
+// CORS middleware
 app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS,POST,PUT,DELETE');
-    res.setHeader('Access-Control-Allow-Headers',
-        'Origin, Accept, X-Requested-With, Content-Type');
- 
-    if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
-    }
- 
-    next();
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS,POST,PUT,DELETE');
+  res.setHeader('Access-Control-Allow-Headers',
+    'Origin, Accept, X-Requested-With, Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(200);
+  }
+
+  next();
 });
 
 app.use(express.json());
 app.use(logger);
 
-/* =============================================================
-   Static image middleware (custom)
-   Serves lesson images from public/images.
-   Returns a JSON error if the file is missing.
-   Required by brief: 4%
-   ============================================================= */
+// Custom middleware to serve lesson images and handle missing files
 app.get('/images/:filename', (req, res) => {
   const filename = req.params.filename;
 
-  // Security: block path traversal (e.g. ../../etc/passwd)
+  // Prevent path traversal attacks
   if (filename.includes('/') || filename.includes('\\') || filename.includes('..')) {
     return res.status(400).json({ error: 'Invalid filename' });
   }
@@ -61,9 +50,7 @@ app.get('/images/:filename', (req, res) => {
   });
 });
 
-/* =============================================================
-   MongoDB connection
-   ============================================================= */
+// Database connection
 const client = new MongoClient(process.env.MONGODB_URI);
 let db;
 
@@ -71,16 +58,19 @@ async function connectDB() {
   try {
     await client.connect();
     db = client.db('afterSchool');
-    console.log('✅ Connected to MongoDB Atlas');
+    console.log('Connected to MongoDB Atlas');
   } catch (err) {
-    console.error('❌ MongoDB connection failed:', err);
+    console.error('MongoDB connection failed:', err);
     process.exit(1);
   }
 }
 
-/* =============================================================
-   Helpers — format documents & join teacher data
-   ============================================================= */
+/**
+ * Formats a MongoDB document into the structure expected by the frontend.
+ * @param {Object} doc - The raw database document.
+ * @param {Object} teacherMap - Map of lesson IDs to teacher names.
+ * @returns {Object} The formatted lesson object.
+ */
 function formatLesson(doc, teacherMap = {}) {
   const id = doc._id.toString();
   return {
@@ -91,10 +81,15 @@ function formatLesson(doc, teacherMap = {}) {
     space:    doc.space,
     icon:     doc.icon,
     image:    doc.image,
-    teacherName: teacherMap[id] || 'Unassigned' // Attach teacher name
+    teacherName: teacherMap[id] || 'Unassigned'
   };
 }
 
+/**
+ * Creates a map linking lesson IDs to their teacher's full name.
+ * @param {Array} teachers - Array of teacher documents.
+ * @returns {Object} A map of lesson ID strings to teacher names.
+ */
 function buildTeacherMap(teachers) {
   const map = {};
   teachers.forEach(t => {
@@ -105,9 +100,7 @@ function buildTeacherMap(teachers) {
   return map;
 }
 
-/* =============================================================
-   Health check
-   ============================================================= */
+// Health check route
 app.get('/', (req, res) => {
   res.json({
     status:  'ok',
@@ -116,11 +109,7 @@ app.get('/', (req, res) => {
   });
 });
 
-/* =============================================================
-   REST API — LESSONS
-   ============================================================= */
-
-/* ---- GET /lessons — return all lessons (2%) ---- */
+// GET all lessons
 app.get('/lessons', async (req, res) => {
   try {
     const lessons = await db.collection('lessons').find({}).toArray();
@@ -133,9 +122,8 @@ app.get('/lessons', async (req, res) => {
   }
 });
 
-/* ---- GET /lessons/search?q=... — CHALLENGE (6%)
-        MUST be defined before /lessons/:id, otherwise
-        Express treats "search" as an id ---- */
+// GET search results.
+// Must be defined before /lessons/:id so Express does not treat "search" as an ID.
 app.get('/lessons/search', async (req, res) => {
   try {
     const term = (req.query.q || '').trim();
@@ -143,6 +131,7 @@ app.get('/lessons/search', async (req, res) => {
 
     const regex = new RegExp(term, 'i');
 
+    // Convert numbers to strings so they can be searched with the regex
     const results = await db.collection('lessons').aggregate([
       { $addFields: {
           priceStr: { $toString: '$price' },
@@ -168,8 +157,7 @@ app.get('/lessons/search', async (req, res) => {
   }
 });
 
-/* ---- PUT /lessons/:id — update any attribute (3%)
-        Used to update available spaces after an order ---- */
+// PUT update lesson details
 app.put('/lessons/:id', async (req, res) => {
   try {
     const id = req.params.id;
@@ -179,7 +167,7 @@ app.put('/lessons/:id', async (req, res) => {
     }
 
     const updates = { ...req.body };
-    delete updates._id; // _id is immutable in MongoDB
+    delete updates._id; // The _id field cannot be modified
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ error: 'No fields to update' });
@@ -196,7 +184,6 @@ app.put('/lessons/:id', async (req, res) => {
 
     const updated = await db.collection('lessons').findOne({ _id: new ObjectId(id) });
     
-    // Attach teacher name
     const teachers = await db.collection('teachers').find({}).toArray();
     const teacherMap = buildTeacherMap(teachers);
     
@@ -207,11 +194,7 @@ app.put('/lessons/:id', async (req, res) => {
   }
 });
 
-/* =============================================================
-   REST API — ORDERS
-   ============================================================= */
-
-/* ---- POST /orders — save new order (2%) ---- */
+// POST new order
 app.post('/orders', async (req, res) => {
   try {
     const { name, phone, lessonIds, spaces, lessons } = req.body;
@@ -225,7 +208,7 @@ app.post('/orders', async (req, res) => {
       phone,
       lessonIds,
       spaces,
-      lessons: lessons || [],   // [{ lessonId, quantity }] — for enrolment calc
+      lessons: lessons || [], // Stores individual lesson quantities for enrolment calculations
       createdAt: new Date()
     };
 
@@ -241,11 +224,7 @@ app.post('/orders', async (req, res) => {
   }
 });
 
-/* =============================================================
-   REST API — TEACHERS (CHALLENGE, 8%)
-   ============================================================= */
-
-/* ---- GET /teachers — list all teachers ---- */
+// GET all teachers
 app.get('/teachers', async (req, res) => {
   try {
     const teachers = await db.collection('teachers').find({}).toArray();
@@ -260,7 +239,7 @@ app.get('/teachers', async (req, res) => {
   }
 });
 
-/* ---- GET /teachers/:id/lessons — lessons per teacher ---- */
+// GET lessons by teacher ID
 app.get('/teachers/:id/lessons', async (req, res) => {
   try {
     const id = req.params.id;
@@ -283,10 +262,7 @@ app.get('/teachers/:id/lessons', async (req, res) => {
   }
 });
 
-/* =============================================================
-   REST API — ENROLMENT (CHALLENGE, 6%)
-   Returns total spaces already purchased for a lesson.
-   ============================================================= */
+// GET enrolment count for a lesson
 app.get('/enrolment/:lessonId', async (req, res) => {
   try {
     const lessonId = req.params.lessonId;
@@ -306,11 +282,9 @@ app.get('/enrolment/:lessonId', async (req, res) => {
   }
 });
 
-/* =============================================================
-   Start server
-   ============================================================= */
+// Start server after connecting to the database
 connectDB().then(() => {
   app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`Server running on port ${PORT}`);
   });
 });
